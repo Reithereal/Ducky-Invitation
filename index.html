@@ -1,44 +1,177 @@
-// Google Apps Script: receives the answer from the page and appends a row to the sheet.
-// Paste this into script.google.com (see steps), then deploy as a Web app.
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>a duck has a question</title>
+<link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Comic Sans MS","Chalkboard SE","Comic Neue",cursive;font-weight:700;color:#6b5560;
+ background:linear-gradient(#cdeeff,#ffe3ee);min-height:100vh;overflow-x:hidden;
+ display:flex;justify-content:center;align-items:center;padding:20px 14px 90px;text-align:center}
+.card{position:relative;z-index:2;width:100%;max-width:440px;background:#fffdf7;border:5px solid #6b5560;
+ border-radius:34px;box-shadow:0 10px 0 #6b556033;padding:22px 18px}
+.screen{display:none}.screen.on{display:block;animation:pop .45s}
+@keyframes pop{0%{transform:scale(.6) rotate(-4deg)}70%{transform:scale(1.05) rotate(1deg)}100%{transform:none}}
+h1{font-size:1.65rem;margin:8px 0}p{margin:8px 0}
+.duck{width:230px;max-width:75%;animation:wob 1.8s ease-in-out infinite}
+@keyframes wob{50%{transform:translateY(-10px) rotate(5deg)}}
+.dance{animation:dance .5s ease-in-out infinite alternate}
+@keyframes dance{from{transform:rotate(-14deg) scale(.95)}to{transform:rotate(14deg) scale(1.1)}}
+.eye{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}
+@keyframes blink{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.1)}}
+button{font:inherit;color:inherit;border:4px solid #6b5560;border-radius:30px;padding:10px 24px;cursor:pointer;
+ background:#fff;box-shadow:4px 4px 0 #6b5560;touch-action:manipulation}
+button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 #6b5560}
+#yes{background:#8df06b;font-size:1.3rem;transition:.2s}
+#no{background:#ff8d8d;transition:left .18s,top .18s}
+#no.run{position:fixed;z-index:9}
+.row{display:flex;gap:18px;justify-content:center;align-items:center;margin-top:16px;min-height:80px;flex-wrap:wrap}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:10px 0}
+.cal b{font-size:.75rem}
+.cal button,.chips button{box-shadow:2px 2px 0 #6b5560;border-width:3px}
+.cal button{padding:0;aspect-ratio:1;border-radius:46% 54% 50% 44%;font-size:.95rem}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
+.chips button{padding:6px 13px;font-size:.92rem}
+button.sel{background:#ff7ac3;transform:rotate(-8deg) scale(1.08)}
+textarea{width:100%;font:inherit;border:3px solid #6b5560;border-radius:16px;padding:9px;resize:vertical}
+.go{background:#ffd23f;margin-top:12px;font-size:1.15rem}
+#msg{color:#c4245c;min-height:1.3em}
+.ticket{border:4px dashed #6b5560;border-radius:20px;background:#ffd1ea;padding:12px;margin-top:12px}
+.bubble{position:fixed;bottom:-60px;border:3px solid #fff;border-radius:50%;animation:rise linear infinite;pointer-events:none}
+@keyframes rise{to{transform:translateY(-120vh) translateX(30px)}}
+.confetti{position:fixed;top:-50px;z-index:20;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(115vh) rotate(720deg)}}
+</style></head><body>
+<main class="card">
+ <div id="art"></div>
 
-const SHEET_ID = "1sIMmcgAXZtz_uGk-_4k8c6SUHzVt7At3GCfbJ3Ela-E";
-const TAB_NAME = ""; // leave empty to use the first tab
+ <section class="screen on" id="s1">
+  <h1>Hey <span id="her"></span> 👋</h1>
+  <p id="ask">Would you wanna hang out or something in January?</p>
+  <div class="row"><button id="yes">sure! 🤍</button><button id="no" tabindex="-1">no</button></div>
+ </section>
 
-function doPost(e) {
-  const lock = LockService.getScriptLock();
-  try {
-    lock.waitLock(10000);
-    const raw = JSON.parse(e.postData.contents);
+ <section class="screen" id="s2">
+  <h1>yay, okay! 🎉</h1>
+  <p>When are you free? Tap all the days (January 2027)</p>
+  <div class="cal" id="cal"></div>
+  <p>What time?</p><div class="chips" id="time"></div>
+  <p>What should we do?</p><div class="chips" id="plan"></div>
+  <textarea id="note" rows="2" maxlength="300" placeholder="anything else? (food you like, places...)"></textarea>
+  <p id="msg"></p>
+  <button class="go" id="send">send it 🦆</button>
+ </section>
 
-    const days = (raw.days || [])
-      .map(Number)
-      .filter(d => d >= 1 && d <= 31)
-      .sort((a, b) => a - b);
-    if (!days.length) throw new Error("no days");
+ <section class="screen" id="s3">
+  <h1>it's a plan! 🎉</h1>
+  <p>The duck is very happy.</p>
+  <div class="ticket"><p>🎟️ HANGOUT TICKET 🎟️</p><p id="sum"></p>
+  <p>Admit: 1 cool person<br>From: <span id="me"></span></p></div>
+  <p>Screenshot your ticket! ✨</p>
+  <button class="go" id="more">more confetti!</button>
+ </section>
+</main>
+<script>
+// ====== CHANGE THESE ======
+const HER_NAME = "you";            // e.g. "Sarah"
+const MY_NAME = "a friendly duck";
+// Paste the Web app URL you get after deploying apps-script.gs
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwtPydZ1ugosHcgO9gDy2hxI6_UY1o9yZuNKGmMFJoClrvflmdCHL3Sa1baddu5nZoF/exec";
+// ==========================
 
-    const clip = (s, n) => String(s).slice(0, n);
-    const time = (raw.time || []).slice(0, 4).map(t => clip(t, 30));
-    const plan = (raw.plan || []).slice(0, 6).map(t => clip(t, 30));
-    const note = clip(raw.note || "", 300);
+const $=id=>document.getElementById(id);
+$("her").textContent=HER_NAME;
+$("me").textContent=MY_NAME;
 
-    const ss = SpreadsheetApp.openById(SHEET_ID);
-    const sheet = TAB_NAME ? ss.getSheetByName(TAB_NAME) : ss.getSheets()[0];
+// plain round white duck
+$("art").innerHTML=`<svg class="duck" viewBox="0 0 220 222" stroke="#6b5560" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+ <path id="body" d="M30 142 Q26 96 72 84 Q110 76 150 84 Q196 98 190 146 Q184 198 110 198 Q36 198 30 142Z"/>
+ <path id="head" d="M82 72 Q78 36 116 32 Q154 32 156 68 Q158 98 120 102 Q86 102 82 72Z"/>
+ <clipPath id="bodyclip"><use href="#body"/></clipPath>
+</defs>
+<circle cx="112" cy="106" r="96" fill="#ffefb8" stroke="none"/>
+<ellipse cx="110" cy="214" rx="76" ry="6" fill="#6b5560" opacity=".18" stroke="none"/>
 
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow(["Submitted at", "Free days (Jan 2027)", "Time", "Plan", "Note"]);
-    }
-    sheet.appendRow([
-      new Date(),
-      days.join(", "),
-      time.join(", "),
-      plan.join(", "),
-      note.replace(/^[=+\-@]/, "'$&"), // stop the note being read as a formula
-    ]);
+<path d="M62 192 Q58 206 48 208 Q56 214 66 211 Q72 216 82 211 Q92 212 96 207 Q86 204 84 192Z" fill="#ff8a3c"/>
+<path d="M158 192 Q162 206 172 208 Q164 214 154 211 Q148 216 138 211 Q128 212 124 207 Q134 204 136 192Z" fill="#ff8a3c"/>
 
-    return ContentService.createTextOutput("ok");
-  } catch (err) {
-    return ContentService.createTextOutput("error: " + err.message);
-  } finally {
-    lock.releaseLock();
-  }
+<g fill="#6b5560" stroke="#6b5560" stroke-width="8"><use href="#body"/><use href="#head" transform="rotate(-4 118 80)"/></g>
+<g fill="#fff" stroke="none"><use href="#body"/><use href="#head" transform="rotate(-4 118 80)"/></g>
+<path d="M200 100 Q172 182 100 192 Q60 198 20 190 L20 230 L230 230Z" fill="#e6eefb" stroke="none" clip-path="url(#bodyclip)"/>
+<path d="M42 126 Q34 166 78 174" fill="none" stroke-width="3"/>
+<path d="M178 128 Q186 164 146 176" fill="none" stroke-width="3"/>
+
+<g transform="rotate(-4 118 80)">
+ <path d="M116 34 Q110 22 122 18 Q119 25 126 31" fill="none" stroke-width="3"/>
+ <g class="eye"><circle cx="100" cy="62" r="6" fill="#3d2b33" stroke="none"/><circle cx="102" cy="60" r="2" fill="#fff" stroke="none"/></g>
+ <g class="eye"><circle cx="138" cy="62" r="6" fill="#3d2b33" stroke="none"/><circle cx="140" cy="60" r="2" fill="#fff" stroke="none"/></g>
+ <path d="M104 72 Q104 65 119 65 Q134 65 134 73 Q132 87 119 87 Q106 87 104 72Z" fill="#ffa14a"/>
+ <path d="M111 77 Q119 81 127 77" fill="none" stroke-width="2.5"/>
+</g>
+</svg>`;
+
+for(let i=0;i<16;i++){const b=document.createElement("div"),s=10+Math.random()*34;b.className="bubble";
+ b.style.cssText=`left:${Math.random()*95}%;width:${s}px;height:${s}px;animation-duration:${6+Math.random()*9}s;animation-delay:-${Math.random()*10}s`;
+ document.body.appendChild(b)}
+
+// runaway NO button (mouse AND touch)
+const no=$("no"),yes=$("yes");let tries=0,last=0;
+const taunts=["nope, too slow 😜","the button is shy","are you sure? 🥺","the duck hid that one","nice try!!","just press sure hehe"];
+function flee(px,py){
+ if(Date.now()-last<120)return;last=Date.now();
+ if(!no.classList.contains("run")){const r=no.getBoundingClientRect();no.style.left=r.left+"px";no.style.top=r.top+"px";
+  document.body.appendChild(no);no.classList.add("run");no.offsetWidth}
+ const w=document.documentElement.clientWidth-no.offsetWidth-12,h=innerHeight-no.offsetHeight-12,y0=yes.getBoundingClientRect();
+ let x,y;for(let i=0;i<60;i++){x=6+Math.random()*w;y=6+Math.random()*h;
+  const onYes=x<y0.right&&x+no.offsetWidth>y0.left&&y<y0.bottom&&y+no.offsetHeight>y0.top;
+  if(!onYes&&Math.hypot(x-px,y-py)>150)break}
+ no.style.left=x+"px";no.style.top=y+"px";
+ $("ask").textContent=taunts[tries%taunts.length];tries++;
+ yes.style.fontSize=Math.min(1.3+tries*.15,2.8)+"rem";
 }
+addEventListener("pointermove",e=>{if(!$("s1").classList.contains("on"))return;
+ const r=no.getBoundingClientRect();
+ if(Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2)<80)flee(e.clientX,e.clientY)});
+["pointerenter","pointerdown","touchstart","click"].forEach(t=>no.addEventListener(t,e=>{
+ e.preventDefault();const p=e.touches?e.touches[0]:e;flee(p.clientX,p.clientY)},{passive:false}));
+
+function party(){
+ const icons=["🤍","🦆","✨","🎉","🫧","🌼","⭐"];
+ for(let i=0;i<90;i++){const c=document.createElement("div");c.className="confetti";c.textContent=icons[i%icons.length];
+  c.style.cssText=`left:${Math.random()*95}%;font-size:${16+Math.random()*26}px;animation-duration:${2+Math.random()*2.5}s;animation-delay:${Math.random()}s`;
+  document.body.appendChild(c);setTimeout(()=>c.remove(),6000)}
+ try{const a=new (window.AudioContext||window.webkitAudioContext)();
+  [523,659,784,1047,784,1047].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.12;
+   o.type="triangle";o.frequency.value=f;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);
+   o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.26)})}catch(e){}
+}
+function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id===id));scrollTo(0,0)}
+yes.onclick=()=>{no.style.display="none";show("s2");party()};
+
+// January 2027 starts on a Friday
+const cal=$("cal"),days=new Set();
+["Su","Mo","Tu","We","Th","Fr","Sa"].forEach(d=>cal.insertAdjacentHTML("beforeend",`<b>${d}</b>`));
+for(let i=0;i<5;i++)cal.appendChild(document.createElement("span"));
+for(let d=1;d<=31;d++){const b=document.createElement("button");b.textContent=d;
+ b.onclick=()=>{b.classList.toggle("sel")?days.add(d):days.delete(d)};cal.appendChild(b)}
+function chips(id,list){list.forEach(t=>{const b=document.createElement("button");b.textContent=t;
+ b.onclick=()=>b.classList.toggle("sel");$(id).appendChild(b)})}
+chips("time",["Morning","Lunch","Afternoon","Evening"]);
+chips("plan",["Eat yummy food","Movie","Cafe","Walk around","Surprise me"]);
+const picked=id=>[...$(id).querySelectorAll(".sel")].map(b=>b.textContent);
+
+$("send").onclick=async()=>{
+ const data={days:[...days].sort((a,b)=>a-b),time:picked("time"),plan:picked("plan"),note:$("note").value};
+ if(!data.days.length){$("msg").textContent="pick at least one day pls 🥺";return}
+ $("send").disabled=true;$("msg").textContent="the duck is delivering it...";
+ try{
+  // text/plain + no-cors avoids a CORS preflight, which Apps Script can't answer.
+  // The response is opaque, so a resolved fetch means "sent", not "confirmed".
+  await fetch(SCRIPT_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(data)});
+  $("sum").textContent="January "+data.days.join(", ")+" 2027"+(data.time.length?" • "+data.time.join(" / "):"")+(data.plan.length?" • "+data.plan.join(" + "):"");
+  show("s3");document.querySelector(".duck").classList.add("dance");party()
+ }catch(e){$("msg").textContent="oh no, the duck got lost. try again!";$("send").disabled=false}
+};
+$("more").onclick=party;
+</script></body></html>
