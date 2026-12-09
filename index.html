@@ -1,0 +1,44 @@
+// Google Apps Script: receives the answer from the page and appends a row to the sheet.
+// Paste this into script.google.com (see steps), then deploy as a Web app.
+
+const SHEET_ID = "1sIMmcgAXZtz_uGk-_4k8c6SUHzVt7At3GCfbJ3Ela-E";
+const TAB_NAME = ""; // leave empty to use the first tab
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+    const raw = JSON.parse(e.postData.contents);
+
+    const days = (raw.days || [])
+      .map(Number)
+      .filter(d => d >= 1 && d <= 31)
+      .sort((a, b) => a - b);
+    if (!days.length) throw new Error("no days");
+
+    const clip = (s, n) => String(s).slice(0, n);
+    const time = (raw.time || []).slice(0, 4).map(t => clip(t, 30));
+    const plan = (raw.plan || []).slice(0, 6).map(t => clip(t, 30));
+    const note = clip(raw.note || "", 300);
+
+    const ss = SpreadsheetApp.openById(SHEET_ID);
+    const sheet = TAB_NAME ? ss.getSheetByName(TAB_NAME) : ss.getSheets()[0];
+
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(["Submitted at", "Free days (Jan 2027)", "Time", "Plan", "Note"]);
+    }
+    sheet.appendRow([
+      new Date(),
+      days.join(", "),
+      time.join(", "),
+      plan.join(", "),
+      note.replace(/^[=+\-@]/, "'$&"), // stop the note being read as a formula
+    ]);
+
+    return ContentService.createTextOutput("ok");
+  } catch (err) {
+    return ContentService.createTextOutput("error: " + err.message);
+  } finally {
+    lock.releaseLock();
+  }
+}
